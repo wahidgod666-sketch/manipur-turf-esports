@@ -1,6 +1,6 @@
 "use server";
 
-import { createServerClient } from "@/lib/supabase";
+import { createServerClient, createBrowserClient } from "@/lib/supabase";
 import {
   MOCK_TOURNAMENTS,
   MOCK_TEAMS,
@@ -22,6 +22,24 @@ type DbMatch = any;
 type DbTurf = any;
 type DbScrimPost = any;
 type DbSponsor = any;
+
+/* ------------------------------------------------------------------ */
+/* Result type                                                        */
+/* ------------------------------------------------------------------ */
+
+export type ActionResult<T = null> = {
+  ok: boolean;
+  data: T | null;
+  error: string | null;
+};
+
+export async function okResult<T>(data: T): Promise<ActionResult<T>> {
+  return { ok: true, data, error: null };
+}
+
+export async function failResult<T = null>(error: string): Promise<ActionResult<T>> {
+  return { ok: false, data: null as T, error };
+}
 
 /* ------------------------------------------------------------------ */
 /* Tournaments                                                        */
@@ -174,6 +192,233 @@ export async function getSponsors(arena?: string): Promise<Sponsor[]> {
       : MOCK_SPONSORS;
   }
   return data.map((s: DbSponsor) => mapSponsor(s));
+}
+
+/* ------------------------------------------------------------------ */
+/* Mutations (Server Actions)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Create a team (captain-only registration).
+ */
+export async function createTeam(input: {
+  tournament_id: string | null;
+  name: string;
+  town: string;
+  captain_name: string;
+  captain_phone: string;
+  roster?: string | null;
+  payment_proof_url?: string | null;
+}): Promise<ActionResult<Team>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return await failResult<Team>("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase
+    .from("teams")
+    .insert([
+      {
+        tournament_id: input.tournament_id,
+        name: input.name,
+        town: input.town,
+        captain_name: input.captain_name,
+        captain_phone: input.captain_phone,
+        roster: input.roster ?? null,
+        payment_proof_url: input.payment_proof_url ?? null,
+        payment_status: "pending",
+      },
+    ])
+    .select()
+    .single();
+
+  if (error || !data) {
+    return await failResult<Team>(error?.message ?? "Failed to create team");
+  }
+
+  return await okResult(mapTeam(data));
+}
+
+/**
+ * Create a scrim post ("need player" / "need opponent").
+ */
+export async function createScrimPost(input: {
+  arena: "turf" | "mlbb" | "bgmi";
+  town: string;
+  post_type: "need_player" | "need_opponent";
+  message: string;
+  contact_phone: string;
+}): Promise<ActionResult<ScrimPost>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return await failResult<ScrimPost>("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase
+    .from("scrim_posts")
+    .insert([
+      {
+        arena: input.arena,
+        town: input.town,
+        post_type: input.post_type,
+        message: input.message,
+        contact_phone: input.contact_phone,
+      },
+    ])
+    .select()
+    .single();
+
+  if (error || !data) {
+    return await failResult(error?.message ?? "Failed to create scrim post");
+  }
+
+  return await okResult(mapScrimPost(data));
+}
+
+/**
+ * Create a turf booking (with optional UPI screenshot upload).
+ */
+export async function createTurfBooking(input: {
+  turf_id: string;
+  user_name: string;
+  user_phone: string;
+  slot: string;
+  upi_reference?: string | null;
+  screenshot_url?: string | null;
+}): Promise<ActionResult<any>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return await failResult("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase
+    .from("turf_bookings")
+    .insert([
+      {
+        turf_id: input.turf_id,
+        user_name: input.user_name,
+        user_phone: input.user_phone,
+        slot: input.slot,
+        upi_reference: input.upi_reference ?? null,
+        screenshot_url: input.screenshot_url ?? null,
+        status: "pending",
+      },
+    ])
+    .select()
+    .single();
+
+  if (error || !data) {
+    return await failResult(error?.message ?? "Failed to create turf booking");
+  }
+
+  return await okResult(data);
+}
+
+/**
+ * Verify / reject a team's UPI payment (organizer action).
+ */
+export async function verifyTeamPayment(input: {
+  team_id: string;
+  status: "verified" | "rejected";
+}): Promise<ActionResult<Team>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return await failResult<Team>("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase
+    .from("teams")
+    .update({ payment_status: input.status })
+    .eq("id", input.team_id)
+    .select()
+    .single();
+
+  if (error || !data) {
+    return await failResult<Team>(error?.message ?? "Failed to update payment status");
+  }
+
+  return await okResult(mapTeam(data));
+}
+
+/**
+ * Save the fee split for a tournament (organizer action).
+ */
+export async function updateTournamentSplits(input: {
+  tournament_id: string;
+  prize_pct: number;
+  organizer_pct: number;
+  platform_pct: number;
+}): Promise<ActionResult<any>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return await failResult("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase
+    .from("tournaments")
+    .update({
+      prize_pct: input.prize_pct,
+      organizer_pct: input.organizer_pct,
+      platform_pct: input.platform_pct,
+    })
+    .eq("id", input.tournament_id)
+    .select()
+    .single();
+
+  if (error || !data) {
+    return await failResult(error?.message ?? "Failed to save fee split");
+  }
+
+  return await okResult(data);
+}
+
+/**
+ * Register a captain into a tournament (creates a team + marks payment pending).
+ * Convenience wrapper used by the Captain Registration flow.
+ */
+export async function registerCaptainForTournament(input: {
+  tournament_id: string;
+  team_name: string;
+  town: string;
+  captain_name: string;
+  captain_phone: string;
+}): Promise<ActionResult<Team>> {
+  return createTeam({
+    tournament_id: input.tournament_id,
+    name: input.team_name,
+    town: input.town,
+    captain_name: input.captain_name,
+    captain_phone: input.captain_phone,
+  });
+}
+
+/**
+ * Upload a file to Supabase Storage and return the public URL.
+ * Browser-only (uses createBrowserClient). Returns null on failure without throwing.
+ */
+export async function uploadToStorage(input: {
+  bucket: string;
+  file: File;
+  path?: string;
+}): Promise<{ url: string | null; error: string | null }> {
+  const supabase = createBrowserClient();
+  if (!supabase) {
+    return { url: null, error: "Supabase not configured for file upload" };
+  }
+
+  const fileName = input.path ?? `${Date.now()}-${input.file.name.replace(/\s+/g, "_")}`;
+
+  const { error } = await supabase.storage.from(input.bucket).upload(fileName, input.file, {
+    cacheControl: "3600",
+    upsert: false,
+  });
+
+  if (error) {
+    return { url: null, error: error.message ?? "Upload failed" };
+  }
+
+  const { data } = supabase.storage.from(input.bucket).getPublicUrl(fileName);
+  return { url: data.publicUrl, error: null };
 }
 
 /* ------------------------------------------------------------------ */

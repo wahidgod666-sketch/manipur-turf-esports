@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Target, Users, Upload } from "lucide-react";
+import { useState, useCallback } from "react";
+import { Target, Users, Upload, Copy, Share2 } from "lucide-react";
 import { Nav } from "@/components/nav";
 import { arenaColor, formatINR } from "@/lib/mock";
 import { CaptainRegistrationModal } from "@/components/captain-registration-modal";
+import { useToast } from "@/components/toast";
+import { uploadToStorage } from "@/lib/db";
 
 interface BgmiBodyProps {
   tournaments: Array<{
@@ -15,6 +17,7 @@ interface BgmiBodyProps {
     max_teams: number;
     prize_pct: number;
     status: string;
+    room_id?: string | null;
   }>;
   teams: Array<{
     id: string;
@@ -26,7 +29,10 @@ interface BgmiBodyProps {
 }
 
 export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
+  const { success, info: showInfo, error: showError } = useToast();
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [screenshot, setScreenshot] = useState<File | null>(null);
+  const [verifying, setVerifying] = useState(false);
 
   // Build standings from teams in BGMI tournaments, sorted by points then finishes
   const bgmiTeamIds = new Set(tournaments.map((t) => t.id));
@@ -40,6 +46,52 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
       kills: t.bgmi_finishes,
       total: t.bgmi_points * 2 + t.bgmi_finishes,
     }));
+
+  const copyToClipboard = useCallback(async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      success(`${label} copied`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      showError("Copy failed", msg);
+    }
+  }, [success, showError]);
+
+  const handleVerify = useCallback(async () => {
+    if (!screenshot) {
+      showInfo("Choose a screenshot first");
+      return;
+    }
+    setVerifying(true);
+    showInfo("Uploading proof…");
+
+    try {
+      const upload = await uploadToStorage({
+        bucket: "match-proofs",
+        file: screenshot,
+      });
+
+      if (upload.error) {
+        // Optional upload must never block the flow
+        console.warn("[turf-app] match-proofs upload failed:", upload.error);
+        showError("Upload failed", upload.error);
+        return;
+      }
+
+      if (!upload.url) {
+        showError("Upload failed", "No URL returned from storage");
+        return;
+      }
+
+      success("Proof uploaded", `Screenshot ready for organizer verification (${upload.url})`);
+      setScreenshot(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      showError("Upload failed", msg);
+    } finally {
+      setVerifying(false);
+    }
+  }, [screenshot, success, showInfo, showError]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -61,7 +113,12 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
             <h2 className="text-lg font-bold text-white mb-4">Tournaments</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {tournaments.map((t) => (
-                <TournamentCard key={t.id} t={t} />
+                <TournamentCard
+                  key={t.id}
+                  t={t}
+                  onRegister={() => setRegisterOpen(true)}
+                  onViewDetails={() => showInfo("Tournament details coming soon")}
+                />
               ))}
               {tournaments.length === 0 && (
                 <div className="col-span-2 rounded-xl card border border-white/10 p-8 text-center">
@@ -131,8 +188,76 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
                 </div>
               </div>
               <div className="flex gap-2">
-                <button className="flex-1 btn-primary text-xs">Choose screenshot</button>
-                <button className="flex-1 btn-outline text-xs">1-Tap Verify</button>
+                <div className="relative flex-1">
+                  <button
+                    type="button"
+                    disabled={verifying}
+                    className={`w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-left text-white/70 hover:bg-white/10 transition ${
+                      verifying ? "opacity-60 pointer-events-none" : ""
+                    }`}
+                    onClick={() =>
+                      (document.getElementById("bgmi-screenshot") as HTMLInputElement).click()
+                    }
+                  >
+                    {screenshot
+                      ? `Screenshot: ${screenshot.name}`
+                      : "Choose screenshot"}
+                  </button>
+                  <input
+                    id="bgmi-screenshot"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setScreenshot(e.target.files?.[0] ?? null)}
+                  />
+                </div>
+                <button
+                  className="flex-1 btn-primary text-xs disabled:opacity-60 disabled:pointer-events-none"
+                  disabled={verifying || !screenshot}
+                  onClick={handleVerify}
+                >
+                  {verifying ? "Verifying…" : "1-Tap Verify"}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Room vault */}
+          <section className="mt-10">
+            <h2 className="text-lg font-bold text-white mb-4">Captain Room</h2>
+            <div className="rounded-xl card border border-white/10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Users size={20} className="text-rose-400" />
+                <div>
+                  <h3 className="text-sm font-bold text-white">Room ID / Password vault</h3>
+                  <p className="text-xs text-white/50">
+                    Captain-only. Share room credentials with your squad.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  className="flex-1 btn-primary text-xs"
+                  onClick={() => {
+                    const roomId =
+                      tournaments.find((t) => t.room_id)?.room_id ?? tournaments[0]?.id ?? "BGMI-ROOM";
+                    copyToClipboard(roomId, "Room ID");
+                  }}
+                >
+                  <Copy size={14} /> Copy Room ID
+                </button>
+                <button
+                  className="flex-1 btn-outline text-xs"
+                  onClick={() => {
+                    const roomId =
+                      tournaments.find((t) => t.room_id)?.room_id ?? tournaments[0]?.id ?? "BGMI-ROOM";
+                    const text = `BGMI Captain Room — Room ID: ${roomId}`;
+                    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+                    showInfo("Opening WhatsApp…");
+                  }}
+                >
+                  <Share2 size={14} /> Share via WhatsApp
+                </button>
               </div>
             </div>
           </section>
@@ -144,7 +269,17 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
   );
 }
 
-function TournamentCard({ t }: { t: BgmiBodyProps["tournaments"][number] }) {
+function TournamentCard({
+  t,
+  onRegister,
+  onViewDetails,
+}: {
+  t: BgmiBodyProps["tournaments"][number];
+  onRegister: () => void;
+  onViewDetails: () => void;
+}) {
+  const isOpen = t.status === "open";
+
   return (
     <div className="rounded-xl card border border-white/10 p-5">
       <div className="flex items-center justify-between mb-3">
@@ -152,7 +287,7 @@ function TournamentCard({ t }: { t: BgmiBodyProps["tournaments"][number] }) {
           BGMI
         </span>
         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-          t.status === "open" ? "bg-emerald-500/20 text-emerald-400" : "bg-white/10 text-white/40"
+          isOpen ? "bg-emerald-500/20 text-emerald-400" : "bg-white/10 text-white/40"
         }`}>
           {t.status}
         </span>
@@ -173,8 +308,11 @@ function TournamentCard({ t }: { t: BgmiBodyProps["tournaments"][number] }) {
           <span className="text-white font-semibold">{t.prize_pct}%</span>
         </div>
       </div>
-      <button className="w-full btn-primary text-xs">
-        {t.status === "open" ? "Register Squad" : "View Details"}
+      <button
+        className="w-full btn-primary text-xs"
+        onClick={isOpen ? onRegister : onViewDetails}
+      >
+        {isOpen ? "Register Squad" : "View Details"}
       </button>
     </div>
   );

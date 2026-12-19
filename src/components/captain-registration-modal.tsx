@@ -1,7 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { X, User, Phone, Mail, HelpCircle } from "lucide-react";
+import { useToast } from "@/components/toast";
+import {
+  createTeam,
+  uploadToStorage,
+  registerCaptainForTournament,
+} from "@/lib/db";
 
 type Role = "captain" | "organizer" | "player";
 interface RegForm {
@@ -20,6 +26,7 @@ export function CaptainRegistrationModal({
   open: boolean;
   onClose: () => void;
 }) {
+  const { success, error: showError, loading: showLoading } = useToast();
   const [step, setStep] = useState<"form" | "success">("form");
   const [role, setRole] = useState<Role>("captain");
   const [form, setForm] = useState<Partial<RegForm>>({
@@ -33,13 +40,6 @@ export function CaptainRegistrationModal({
   const [upiScreenshot, setUpiScreenshot] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const onSubmit = async (d: { form: Partial<RegForm>; upiScreenshot: File | null }) => {
-    setSubmitting(true);
-    // Simulate save + upload before plugging in Supabase
-    await new Promise((r) => setTimeout(r, 1200));
-    setSubmitting(false);
-  };
-
   const TOWNS: string[] = ["Kumbi", "Moirang", "Bishnupur", "Imphal"];
   const GAMES: { value: string; label: string }[] = [
     { value: "any", label: "Any / Not sure" },
@@ -47,6 +47,63 @@ export function CaptainRegistrationModal({
     { value: "mlbb", label: "MLBB" },
     { value: "bgmi", label: "BGMI" },
   ];
+
+  const handleSubmit = useCallback(
+    async (d: { form: Partial<RegForm>; upiScreenshot: File | null }) => {
+      const { form: f, upiScreenshot: file } = d;
+      setSubmitting(true);
+      showLoading("Registering captain…");
+
+      try {
+        let screenshotUrl: string | null = null;
+
+        // Upload UPI QR screenshot to storage if provided
+        if (file) {
+          const upload = await uploadToStorage({
+            bucket: "upi-proofs",
+            file,
+          });
+          if (upload.error) {
+            // Non-fatal: continue registration without screenshot
+            console.warn("[turf-app] UPI screenshot upload failed:", upload.error);
+          } else {
+            screenshotUrl = upload.url;
+          }
+        }
+
+        // V1 captain-only registration: create a team entry with payment pending
+        const result = await createTeam({
+          tournament_id: null, // no tournament yet — captain registers profile first
+          name: `${f.full_name}'s Team`,
+          town: f.town ?? "Kumbi",
+          captain_name: f.full_name ?? "",
+          captain_phone: f.phone ?? "",
+          roster: null,
+          payment_proof_url: screenshotUrl ?? undefined,
+        });
+
+        if (!result.ok) {
+          throw new Error(result.error ?? "Registration failed");
+        }
+
+        showSuccessWithDismiss();
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Unknown error";
+        showError("Registration failed", msg);
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [showLoading, showError]
+  );
+
+  function showSuccessWithDismiss() {
+    success(
+      "Captain registered",
+      "Your captain profile is ready — create or join a team in any arena."
+    );
+    setStep("success");
+  }
 
   if (!open) return null;
 
@@ -84,7 +141,7 @@ export function CaptainRegistrationModal({
               TOWNS={TOWNS}
               GAMES={GAMES}
               submitting={submitting}
-              onSubmit={onSubmit}
+              onSubmit={handleSubmit}
             />
           ) : (
             <SuccessScreen onClose={onClose} onRestart={() => setStep("form")} />
@@ -138,11 +195,12 @@ function RegistrationForm({
             role="radio"
             aria-checked={role === r}
             onClick={() => setRole(r as Role)}
+            disabled={submitting}
             className={`flex-1 rounded-lg py-2.5 text-xs font-medium transition border ${
               role === r
                 ? "bg-white text-black border-white"
                 : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"
-            }`}
+            } ${submitting ? "opacity-60 pointer-events-none" : ""}`}
           >
             {r.charAt(0).toUpperCase() + r.slice(1)}
           </button>
@@ -155,6 +213,7 @@ function RegistrationForm({
         value={form.full_name ?? ""}
         onChange={(e) => setForm({ ...form, full_name: e.target.value })}
         placeholder="e.g. Thoiba Singh"
+        disabled={submitting}
       />
 
       <InputField
@@ -163,6 +222,7 @@ function RegistrationForm({
         value={form.phone ?? ""}
         onChange={(e) => setForm({ ...form, phone: e.target.value })}
         placeholder="+91 90000 00000"
+        disabled={submitting}
       />
 
       <div className="space-y-2">
@@ -175,11 +235,12 @@ function RegistrationForm({
               role="radio"
               aria-checked={form.town === t}
               onClick={() => setForm({ ...form, town: t })}
+              disabled={submitting}
               className={`flex-1 rounded-lg py-2 text-xs font-medium transition border ${
                 form.town === t
                   ? "bg-white text-black border-white"
                   : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"
-              }`}
+              } ${submitting ? "opacity-60 pointer-events-none" : ""}`}
             >
               {t}
             </button>
@@ -197,11 +258,12 @@ function RegistrationForm({
               role="radio"
               aria-checked={form.game_interest === g.value}
               onClick={() => setForm({ ...form, game_interest: g.value as any })}
+              disabled={submitting}
               className={`flex-1 rounded-lg py-2 text-xs font-medium transition border ${
                 form.game_interest === g.value
                   ? "bg-white text-black border-white"
                   : "bg-white/5 text-white/60 border-white/10 hover:bg-white/10"
-              }`}
+              } ${submitting ? "opacity-60 pointer-events-none" : ""}`}
             >
               {g.label}
             </button>
@@ -215,6 +277,7 @@ function RegistrationForm({
         value={form.upi_id ?? ""}
         onChange={(e) => setForm({ ...form, upi_id: e.target.value })}
         placeholder="name@upi"
+        disabled={submitting}
       />
 
       <div className="space-y-2">
@@ -224,7 +287,10 @@ function RegistrationForm({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-white/70 hover:bg-white/10"
+            disabled={submitting}
+            className={`flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-white/70 hover:bg-white/10 ${
+              submitting ? "opacity-60 pointer-events-none" : ""
+            }`}
             onClick={() => (document.getElementById("upi-file") as HTMLInputElement).click()}
           >
             Choose file
@@ -264,12 +330,14 @@ function InputField({
   value,
   onChange,
   placeholder,
+  disabled,
 }: {
   label: string;
   icon: React.ReactNode;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   placeholder: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -280,7 +348,10 @@ function InputField({
         </div>
         <input
           type="text"
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 pl-9 text-white placeholder-white/30 focus:border-white/30 focus:outline-none transition"
+          disabled={disabled}
+          className={`w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 pl-9 text-white placeholder-white/30 focus:border-white/30 focus:outline-none transition ${
+            disabled ? "opacity-60 cursor-not-allowed" : ""
+          }`}
           value={value}
           onChange={onChange}
           placeholder={placeholder}

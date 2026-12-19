@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Gamepad2, Shield, Users } from "lucide-react";
+import { useState, useCallback } from "react";
+import { Gamepad2, Shield, Users, Copy, Share2 } from "lucide-react";
 import { Nav } from "@/components/nav";
 import { arenaColor, arenaLabel, formatINR } from "@/lib/mock";
 import { CaptainRegistrationModal } from "@/components/captain-registration-modal";
+import { useToast } from "@/components/toast";
 
 interface MlbbBodyProps {
   tournaments: Array<{
@@ -15,6 +16,7 @@ interface MlbbBodyProps {
     max_teams: number;
     prize_pct: number;
     status: string;
+    room_id?: string | null;
   }>;
   matches: Array<{
     id: string;
@@ -25,10 +27,21 @@ interface MlbbBodyProps {
 }
 
 export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
+  const { success, info: showInfo, error: showError } = useToast();
   const [registerOpen, setRegisterOpen] = useState(false);
   const mlbbMatches = matches.filter((m) =>
     tournaments.some((t) => t.id === m.tournament_id)
   );
+
+  const copyToClipboard = useCallback(async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      success(`${label} copied`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      showError("Copy failed", msg);
+    }
+  }, [success, showError]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -50,7 +63,13 @@ export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
             <h2 className="text-lg font-bold text-white mb-4">Tournaments</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {tournaments.map((t) => (
-                <TournamentCard key={t.id} t={t} />
+                <TournamentCard
+                  key={t.id}
+                  t={t}
+                  onRegister={() => setRegisterOpen(true)}
+                  onViewDetails={() => showInfo("Tournament details coming soon")}
+                  copyToClipboard={copyToClipboard}
+                />
               ))}
               {tournaments.length === 0 && (
                 <div className="col-span-2 rounded-xl card border border-white/10 p-8 text-center">
@@ -111,8 +130,32 @@ export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
                 </div>
               </div>
               <div className="flex gap-2">
-                <button className="flex-1 btn-primary text-xs">Copy Room ID</button>
-                <button className="flex-1 btn-outline text-xs">Share via WhatsApp</button>
+                <button
+                  className="flex-1 btn-primary text-xs"
+                  onClick={() =>
+                    copyToClipboard(
+                      tournaments.some((t) => t.room_id)
+                        ? tournaments.find((t) => t.room_id)!.room_id!
+                        : "MLBB-ROOM",
+                      "Room ID"
+                    )
+                  }
+                >
+                  <Copy size={14} /> Copy Room ID
+                </button>
+                <button
+                  className="flex-1 btn-outline text-xs"
+                  onClick={() => {
+                    const text = `Join my MLBB captain room. Room ID: ${
+                      tournaments.find((t) => t.room_id)?.room_id ?? "MLBB-ROOM"
+                    }`;
+                    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+                    window.open(url, "_blank");
+                    showInfo("Opening WhatsApp…");
+                  }}
+                >
+                  <Share2 size={14} /> Share via WhatsApp
+                </button>
               </div>
             </div>
           </section>
@@ -124,7 +167,20 @@ export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
   );
 }
 
-function TournamentCard({ t }: { t: MlbbBodyProps["tournaments"][number] }) {
+function TournamentCard({
+  t,
+  onRegister,
+  onViewDetails,
+  copyToClipboard,
+}: {
+  t: MlbbBodyProps["tournaments"][number];
+  onRegister: () => void;
+  onViewDetails: () => void;
+  copyToClipboard: (text: string, label: string) => void;
+}) {
+  const isOpen = t.status === "open";
+  const roomId = t.room_id ?? t.id;
+
   return (
     <div className="rounded-xl card border border-white/10 p-5">
       <div className="flex items-center justify-between mb-3">
@@ -132,7 +188,7 @@ function TournamentCard({ t }: { t: MlbbBodyProps["tournaments"][number] }) {
           MLBB
         </span>
         <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-          t.status === "open" ? "bg-emerald-500/20 text-emerald-400" : "bg-white/10 text-white/40"
+          isOpen ? "bg-emerald-500/20 text-emerald-400" : "bg-white/10 text-white/40"
         }`}>
           {t.status}
         </span>
@@ -153,9 +209,30 @@ function TournamentCard({ t }: { t: MlbbBodyProps["tournaments"][number] }) {
           <span className="text-white font-semibold">{t.prize_pct}%</span>
         </div>
       </div>
-      <button className="w-full btn-primary text-xs">
-        {t.status === "open" ? "Register Team" : "View Details"}
+      <button
+        className="w-full btn-primary text-xs"
+        onClick={isOpen ? onRegister : onViewDetails}
+      >
+        {isOpen ? "Register Team" : "View Details"}
       </button>
+      <div className="mt-4 flex gap-2">
+        <button
+          className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 transition"
+          onClick={() => copyToClipboard(roomId, "Room ID")}
+        >
+          <Copy size={14} /> Copy ID
+        </button>
+        <button
+          className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 transition"
+          onClick={() => {
+            const text = `MLBB Captain Room — ${t.title} (${t.town})\nRoom ID: ${roomId}`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+          }}
+        >
+          <Share2 size={14} /> WhatsApp
+        </button>
+      </div>
     </div>
   );
 }
+

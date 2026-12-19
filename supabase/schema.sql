@@ -122,6 +122,10 @@ create policy "Public read access" on turfs for select using (true);
 create policy "Public read access" on scrim_posts for select using (true);
 create policy "Public read access" on sponsors for select using (true);
 
+-- Captain / public write access (V1: no auth yet — open inserts)
+create policy "Public can create teams" on teams for insert with check (true);
+create policy "Public can create scrim posts" on scrim_posts for insert with check (true);
+
 -- Indexes
 create index idx_tournaments_arena_town on tournaments(arena, town);
 create index idx_tournaments_status on tournaments(status);
@@ -130,3 +134,23 @@ create index idx_matches_tournament on matches(tournament_id);
 create index idx_scrim_posts_arena_town on scrim_posts(arena, town);
 create index idx_sponsors_arena on sponsors(arena, active);
 create index idx_turfs_town on turfs(town);
+
+-- ---------------------------------------------------------------------------
+-- 7. TURF BOOKINGS
+-- ---------------------------------------------------------------------------
+create table turf_bookings (
+  id uuid default gen_random_uuid() primary key,
+  turf_id uuid references turfs(id) on delete cascade,
+  user_name text not null,
+  user_phone text not null,
+  slot text not null,
+  upi_reference text,
+  screenshot_url text,
+  status text default 'pending' check (status in ('pending', 'confirmed', 'cancelled')),
+  created_at timestamptz default now()
+);
+
+alter table turf_bookings enable row level security;
+create policy "Public read access" on turf_bookings for select using (true);
+create policy "Public can create bookings" on turf_bookings for insert with check (true);
+create index idx_turf_bookings_turf on turf_bookings(turf_id);

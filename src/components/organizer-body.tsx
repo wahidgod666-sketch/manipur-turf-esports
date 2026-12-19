@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { Trophy, Users } from "lucide-react";
+import { useState, useCallback } from "react";
+import { Trophy, Users, Copy } from "lucide-react";
 import { Nav } from "@/components/nav";
 import { formatINR, feeSplit, TOWNS } from "@/lib/mock";
 import { FeeSplitCalculator } from "@/components/fee-split-calculator";
 import { CaptainRegistrationModal } from "@/components/captain-registration-modal";
+import { useToast } from "@/components/toast";
+import { updateTournamentSplits } from "@/lib/db";
 
 interface OrganizerBodyProps {
   tournaments: Array<{
@@ -25,6 +27,7 @@ interface OrganizerBodyProps {
 }
 
 export default function OrganizerBody({ tournaments }: OrganizerBodyProps) {
+  const { success, info: showInfo, error: showError } = useToast();
   const [registerOpen, setRegisterOpen] = useState(false);
   const [selected, setSelected] = useState(tournaments[0] ?? null);
   const [splits, setSplits] = useState({
@@ -33,6 +36,43 @@ export default function OrganizerBody({ tournaments }: OrganizerBodyProps) {
     plat: selected?.platform_pct ?? 5,
   });
   const [prizePool, setPrizePool] = useState(30000);
+  const [savingSplits, setSavingSplits] = useState(false);
+
+  const copyToClipboard = useCallback(async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      success(`${label} copied`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      showError("Copy failed", msg);
+    }
+  }, [success, showError]);
+
+  const saveSplits = useCallback(async () => {
+    if (!selected) return;
+    setSavingSplits(true);
+    showInfo("Saving fee split…");
+
+    try {
+      const result = await updateTournamentSplits({
+        tournament_id: selected.id,
+        prize_pct: splits.pp,
+        organizer_pct: splits.org,
+        platform_pct: splits.plat,
+      });
+
+      if (!result.ok) {
+        throw new Error(result.error ?? "Failed to save split");
+      }
+
+      success("Fee split saved", `Prize ${splits.pp}% / Organizer ${splits.org}% / Platform ${splits.plat}%`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      showError("Save failed", msg);
+    } finally {
+      setSavingSplits(false);
+    }
+  }, [selected, splits, success, showInfo, showError]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -84,7 +124,12 @@ export default function OrganizerBody({ tournaments }: OrganizerBodyProps) {
             <h2 className="text-lg font-bold text-white mb-4">Your Tournaments</h2>
             <div className="space-y-3">
               {tournaments.map((t) => (
-                <TournamentRow key={t.id} t={t} onSelect={() => setSelected(t)} />
+                <TournamentRow
+                  key={t.id}
+                  t={t}
+                  onSelect={() => setSelected(t)}
+                  copyToClipboard={copyToClipboard}
+                />
               ))}
               {tournaments.length === 0 && (
                 <div className="rounded-xl card border border-white/10 p-8 text-center">
@@ -164,6 +209,28 @@ export default function OrganizerBody({ tournaments }: OrganizerBodyProps) {
                 </span>
               </label>
             </div>
+            <div className="mt-4 flex items-center gap-3">
+              <button
+                className="flex-1 btn-outline text-xs disabled:opacity-60 disabled:pointer-events-none"
+                disabled={savingSplits || !selected}
+                onClick={saveSplits}
+              >
+                {savingSplits ? "Saving…" : "Save split for " + (selected?.title ?? "")}
+              </button>
+              <button
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 hover:bg-white/10 transition"
+                onClick={() => {
+                  if (!selected) return;
+                  setSplits({
+                    pp: selected.prize_pct,
+                    org: selected.organizer_pct,
+                    plat: selected.platform_pct,
+                  });
+                }}
+              >
+                Reset
+              </button>
+            </div>
           </section>
 
           {/* UPI verification */}
@@ -178,8 +245,18 @@ export default function OrganizerBody({ tournaments }: OrganizerBodyProps) {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button className="flex-1 btn-outline text-xs">Pending (0)</button>
-                  <button className="flex-1 btn-primary text-xs">Verify All</button>
+                  <button
+                    className="flex-1 btn-outline text-xs"
+                    onClick={() => showInfo("No pending UPI payments")}
+                  >
+                    Pending (0)
+                  </button>
+                  <button
+                    className="flex-1 btn-primary text-xs"
+                    onClick={() => showInfo("Verification queue is empty")}
+                  >
+                    Verify All
+                  </button>
                 </div>
               </div>
             </div>
@@ -202,9 +279,11 @@ export default function OrganizerBody({ tournaments }: OrganizerBodyProps) {
 function TournamentRow({
   t,
   onSelect,
+  copyToClipboard,
 }: {
   t: OrganizerBodyProps["tournaments"][number];
   onSelect: () => void;
+  copyToClipboard: (text: string, label: string) => void;
 }) {
   const split = feeSplit(t.entry_fee, t.max_teams, {
     pp: t.prize_pct,
@@ -248,12 +327,22 @@ function TournamentRow({
         <button className="flex-1 btn-outline text-xs" onClick={onSelect}>
           Manage
         </button>
-        {t.upi_id && (
-          <button className="flex-1 btn-primary text-xs">
-            UPI: {t.upi_id}
+        {t.upi_id ? (
+          <button
+            className="flex-1 btn-primary text-xs"
+            onClick={() => {
+              if (t.upi_id) copyToClipboard(t.upi_id, "UPI ID");
+            }}
+          >
+            <Copy size={14} /> UPI: {t.upi_id}
+          </button>
+        ) : (
+          <button className="flex-1 btn-outline text-xs" disabled>
+            No UPI ID
           </button>
         )}
       </div>
     </div>
   );
 }
+
