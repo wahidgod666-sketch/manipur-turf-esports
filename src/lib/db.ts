@@ -392,6 +392,73 @@ export async function registerCaptainForTournament(input: {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Timeout helper                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Race a promise against an explicit timeout so no request can hang
+ * the UI forever. Rejects with a TimeoutError after `ms` milliseconds.
+ */
+export async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Request timed out")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/* ------------------------------------------------------------------ */
+/* Team Members                                                       */
+/* ------------------------------------------------------------------ */
+
+export type TeamMemberSport = "mlbb" | "bgmi" | "football";
+
+export interface TeamMemberInput {
+  team_id: string;
+  sport: TeamMemberSport;
+  ign: string;
+  game_id?: string | null;
+  server?: string | null;
+  character_id?: string | null;
+  phone?: string | null;
+  position?: string | null;
+  is_substitute?: boolean;
+  order_index?: number;
+}
+
+export async function createTeamMember(input: TeamMemberInput): Promise<ActionResult<any>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return await failResult("Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase
+    .from("team_members")
+    .insert([
+      {
+        team_id: input.team_id,
+        sport: input.sport,
+        ign: input.ign,
+        game_id: input.game_id ?? null,
+        server: input.server ?? null,
+        character_id: input.character_id ?? null,
+        phone: input.phone ?? null,
+        position: input.position ?? null,
+        is_substitute: input.is_substitute ?? false,
+        order_index: input.order_index ?? 0,
+      },
+    ])
+    .select()
+    .single();
+
+  if (error || !data) {
+    return await failResult(error?.message ?? "Failed to add team member");
+  }
+
+  return await okResult(data);
+}
+
 /**
  * Upload a file to Supabase Storage and return the public URL.
  * Browser-only (uses createBrowserClient). Returns null on failure without throwing.

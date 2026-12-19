@@ -11,7 +11,7 @@ import React, {
 import { createBrowserClient } from "@/lib/supabase";
 import { useToast } from "@/components/toast";
 
-export type UserRole = "player" | "organizer";
+export type UserRole = "player" | "captain" | "organizer";
 
 export interface Profile {
   id: string;

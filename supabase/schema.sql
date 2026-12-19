@@ -98,7 +98,7 @@ create table profiles (
   id uuid references auth.users on delete cascade primary key,
   full_name text not null,
   email text not null,
-  role text not null check (role in ('player', 'organizer')),
+  role text not null check (role in ('player', 'captain', 'organizer')),
   phone text,
   town text default 'Kumbi',
   primary_game text check (primary_game in ('turf', 'mlbb', 'bgmi', 'any')),
@@ -120,7 +120,33 @@ create policy "Users can update own profile" on profiles for update
   using (auth.uid() = id);
 
 -- ---------------------------------------------------------------------------
--- 7. SPONSORS
+-- 7. TEAM MEMBERS (roster builder)
+-- ---------------------------------------------------------------------------
+create table if not exists team_members (
+  id uuid default gen_random_uuid() primary key,
+  team_id uuid references teams(id) on delete cascade not null,
+  sport text not null check (sport in ('mlbb', 'bgmi', 'football')),
+  ign text not null,
+  game_id text,
+  server text,
+  character_id text,
+  phone text,
+  position text,
+  is_substitute boolean default false,
+  order_index integer default 0,
+  created_at timestamptz default now()
+);
+
+alter table team_members enable row level security;
+
+create policy if not exists "Public read access" on team_members for select using (true);
+create policy if not exists "Public can create team members" on team_members for insert with check (true);
+
+create index if not exists idx_team_members_team on team_members(team_id);
+create index if not exists idx_team_members_sport on team_members(sport);
+
+-- ---------------------------------------------------------------------------
+-- 8. SPONSORS
 -- ---------------------------------------------------------------------------
 create table sponsors (
   id uuid default gen_random_uuid() primary key,

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { useCallback, useState, useMemo, useRef, useEffect } from "react";
+import { useCallback, useState, useMemo } from "react";
 import { X, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 
 type ToastType = "success" | "error" | "info" | "loading";
@@ -16,22 +16,22 @@ interface Toast {
 
 interface ToastContextType {
   toasts: Toast[];
-  show: (toast: Omit<Toast, "id">) => void;
+  show: (toast: Omit<Toast, "id">) => string;
   dismiss: (id: string) => void;
-  success: (title: string, message?: string) => void;
-  error: (title: string, message?: string) => void;
-  info: (title: string, message?: string) => void;
-  loading: (title: string, message?: string) => void;
+  success: (title: string, message?: string) => string;
+  error: (title: string, message?: string) => string;
+  info: (title: string, message?: string) => string;
+  loading: (title: string, message?: string) => string;
 }
 
 const TOAST_CONTEXT_DEFAULT: ToastContextType = {
   toasts: [],
-  show: () => {},
+  show: () => "",
   dismiss: () => {},
-  success: () => {},
-  error: () => {},
-  info: () => {},
-  loading: () => {},
+  success: () => "",
+  error: () => "",
+  info: () => "",
+  loading: () => "",
 };
 
 const ToastContext = /*#__PURE__*/ (React as unknown as {
@@ -75,38 +75,39 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const show = useCallback(
-    (toast: Omit<Toast, "id">) => {
+    (toast: Omit<Toast, "id">): string => {
       const id = Math.random().toString(36).slice(2, 9);
       setToasts((prev) => [...prev, { ...toast, id }]);
       if (toast.duration && toast.duration > 0) {
         setTimeout(() => dismiss(id), toast.duration);
       }
+      return id;
     },
     [dismiss]
   );
 
   const success = useCallback(
-    (title: string, message?: string) =>
+    (title: string, message?: string): string =>
       show({ title, message, type: "success", duration: 4000 }),
     [show]
   );
   const error = useCallback(
-    (title: string, message?: string) =>
+    (title: string, message?: string): string =>
       show({ title, message, type: "error", duration: 6000 }),
     [show]
   );
   const info = useCallback(
-    (title: string, message?: string) =>
+    (title: string, message?: string): string =>
       show({ title, message, type: "info", duration: 4000 }),
     [show]
   );
   const loading = useCallback(
-    (title: string, message?: string) =>
+    (title: string, message?: string): string =>
       show({ title, message, type: "loading", duration: 0 }),
     [show]
   );
 
-  const value = useMemo(
+  const value: ToastContextType = useMemo(
     () => ({ toasts, show, dismiss, success, error, info, loading }),
     [toasts, show, dismiss, success, error, info, loading]
   );
@@ -114,7 +115,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none">
+      {/* Positioned at bottom-right so it never overlaps modals, nav, or role tabs */}
+      <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => {
           const Icon = ICON_BY_TYPE[t.type];
           return (
@@ -122,7 +124,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               key={t.id}
               className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 text-white shadow-lg transition-opacity ${
                 BG_BY_TYPE[t.type]
-              } ${BORDER_BY_TYPE[t.type]} animate-in fade-in slide-in-from-right-2 duration-200`}
+              } ${BORDER_BY_TYPE[t.type]} animate-in fade-in slide-in-from-right-2 duration-200 max-w-sm`}
             >
               <div className="flex-shrink-0 mt-0.5">{Icon}</div>
               <div className="text-sm leading-relaxed">
@@ -131,7 +133,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               </div>
               <button
                 onClick={() => dismiss(t.id)}
-                className="ml-2 text-white/50 hover:text-white transition"
+                className="ml-2 text-white/50 hover:text-white transition shrink-0"
                 aria-label="Dismiss"
               >
                 <X size={16} />
