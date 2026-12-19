@@ -11,7 +11,8 @@ import {
   arenaLabel,
   formatINR,
 } from "@/lib/mock";
-import { CaptainRegistrationModal } from "@/components/captain-registration-modal";
+import { useAuth } from "@/components/auth-provider";
+import { AuthModal } from "@/components/auth-modal";
 
 interface HomeProps {
   tournaments: Array<{ arena: string; title: string }>;
@@ -24,8 +25,9 @@ const ARENAS = [
 ];
 
 export default function Home({ tournaments }: HomeProps) {
+  const { profile, isLoading } = useAuth();
   const [town, setTown] = useState<typeof TOWNS[number]>("All");
-  const [registerOpen, setRegisterOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
 
   const arenaStats = ARENAS.map((a) => ({
     ...a,
@@ -44,15 +46,16 @@ export default function Home({ tournaments }: HomeProps) {
                 Hyperlocal Sports &amp; Esports in Manipur
               </h1>
               <p className="text-white/60 text-sm sm:text-base mb-6">
-                Kumbi • Moirang • Bishnupur • Imphal. Captain-only registration,
-                transparent fee splits, and screenshot-ready brackets.
+                Kumbi • Moirang • Bishnupur • Imphal. Sign in to create teams,
+                register for tournaments, and post scrims.
               </p>
               <div className="flex flex-wrap gap-3">
                 <button
                   className="btn-primary"
-                  onClick={() => setRegisterOpen(true)}
+                  disabled={isLoading}
+                  onClick={() => setAuthOpen(true)}
                 >
-                  Captain Registration
+                  {profile ? "My Profile" : "Sign In / Sign Up"}
                 </button>
                 <a href="/organizer" className="btn-outline">
                   Organizer Hub
@@ -101,7 +104,7 @@ export default function Home({ tournaments }: HomeProps) {
         </div>
       </main>
 
-      <CaptainRegistrationModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>
   );
 }

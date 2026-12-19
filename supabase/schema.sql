@@ -92,7 +92,35 @@ create table scrim_posts (
 );
 
 -- ---------------------------------------------------------------------------
--- 6. SPONSORS
+-- 6. PROFILES (linked to auth.users)
+-- ---------------------------------------------------------------------------
+create table profiles (
+  id uuid references auth.users on delete cascade primary key,
+  full_name text not null,
+  email text not null,
+  role text not null check (role in ('player', 'organizer')),
+  phone text,
+  town text default 'Kumbi',
+  primary_game text check (primary_game in ('turf', 'mlbb', 'bgmi', 'any')),
+  upi_id text,
+  created_at timestamptz default now()
+);
+
+alter table profiles enable row level security;
+
+-- Public read so any visitor can see a player/organizer's public profile
+create policy "Public read access" on profiles for select using (true);
+
+-- Users can insert their own profile on sign up
+create policy "Users can insert own profile" on profiles for insert
+  with check (auth.uid() = id);
+
+-- Users can update their own profile
+create policy "Users can update own profile" on profiles for update
+  using (auth.uid() = id);
+
+-- ---------------------------------------------------------------------------
+-- 7. SPONSORS
 -- ---------------------------------------------------------------------------
 create table sponsors (
   id uuid default gen_random_uuid() primary key,
