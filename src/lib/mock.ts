@@ -247,6 +247,92 @@ export const MOCK_SCRIM_POSTS: ScrimPost[] = [
   },
 ];
 
+export const MOCK_TEAM_MEMBERS: Array<{
+  id: string;
+  team_id: string;
+  sport: "mlbb" | "bgmi" | "football";
+  ign: string;
+  game_id: string | null;
+  server: string | null;
+  character_id: string | null;
+  phone: string | null;
+  position: string | null;
+  is_substitute: boolean;
+  order_index: number;
+  created_at: string;
+}> = [
+  {
+    id: "mbr-1",
+    team_id: "tm-1",
+    sport: "football",
+    ign: "Thoiba Singh",
+    game_id: null,
+    server: null,
+    character_id: null,
+    phone: "+91 90000 00001",
+    position: "Captain / ST",
+    is_substitute: false,
+    order_index: 1,
+    created_at: "2026-11-15T10:30:00Z",
+  },
+  {
+    id: "mbr-2",
+    team_id: "tm-1",
+    sport: "football",
+    ign: "Sanjay Meitei",
+    game_id: null,
+    server: null,
+    character_id: null,
+    phone: "+91 90000 00011",
+    position: "GK",
+    is_substitute: false,
+    order_index: 2,
+    created_at: "2026-11-15T10:31:00Z",
+  },
+  {
+    id: "mbr-3",
+    team_id: "tm-1",
+    sport: "football",
+    ign: "James Mangang",
+    game_id: null,
+    server: null,
+    character_id: null,
+    phone: "+91 90000 00012",
+    position: "DF",
+    is_substitute: false,
+    order_index: 3,
+    created_at: "2026-11-15T10:32:00Z",
+  },
+  {
+    id: "mbr-4",
+    team_id: "tm-1",
+    sport: "football",
+    ign: "Bikash Singh",
+    game_id: null,
+    server: null,
+    character_id: null,
+    phone: "+91 90000 00013",
+    position: "MF",
+    is_substitute: false,
+    order_index: 4,
+    created_at: "2026-11-15T10:33:00Z",
+  },
+  {
+    id: "mbr-5",
+    team_id: "tm-1",
+    sport: "football",
+    ign: "Ronaldo Devi",
+    game_id: null,
+    server: null,
+    character_id: null,
+    phone: "+91 90000 00014",
+    position: "Sub",
+    is_substitute: true,
+    order_index: 5,
+    created_at: "2026-11-15T10:34:00Z",
+  },
+];
+
 export const MOCK_SPONSORS: Sponsor[] = [
   {
     id: "sp-1",

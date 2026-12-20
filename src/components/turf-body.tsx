@@ -81,7 +81,7 @@ export default function TurfBody({ turfs, scrims, sponsors }: TurfBodyProps) {
   return (
     <div className="min-h-screen flex flex-col">
       <Nav />
-      <main className="flex-1">
+      <main className="flex-1 pt-16 pb-24 md:pb-0">
         <div className="px-4 pt-6 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 mb-6">
             <div className={`w-8 h-8 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400`}>

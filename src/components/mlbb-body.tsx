@@ -5,6 +5,7 @@ import { Gamepad2, Shield, Users, Copy, Share2 } from "lucide-react";
 import { Nav } from "@/components/nav";
 import { arenaColor, arenaLabel, formatINR } from "@/lib/mock";
 import { CaptainRegistrationModal } from "@/components/captain-registration-modal";
+import { TournamentDetailDrawer } from "@/components/tournament-detail-drawer";
 import { useToast } from "@/components/toast";
 
 interface MlbbBodyProps {
@@ -29,6 +30,10 @@ interface MlbbBodyProps {
 export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
   const { success, info: showInfo, error: showError } = useToast();
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [selectedTourney, setSelectedTourney] = useState<
+    MlbbBodyProps["tournaments"][number] | null
+  >(null);
   const mlbbMatches = matches.filter((m) =>
     tournaments.some((t) => t.id === m.tournament_id)
   );
@@ -46,7 +51,7 @@ export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
   return (
     <div className="min-h-screen flex flex-col">
       <Nav />
-      <main className="flex-1">
+      <main className="flex-1 pt-16 pb-24 md:pb-0">
         <div className="px-4 pt-6 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 mb-6">
             <div className={`w-8 h-8 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400`}>
@@ -67,7 +72,10 @@ export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
                   key={t.id}
                   t={t}
                   onRegister={() => setRegisterOpen(true)}
-                  onViewDetails={() => showInfo("Tournament details coming soon")}
+                  onViewDetails={() => {
+                    setSelectedTourney(t);
+                    setDetailOpen(true);
+                  }}
                   copyToClipboard={copyToClipboard}
                 />
               ))}
@@ -162,6 +170,15 @@ export default function MlbbBody({ tournaments, matches }: MlbbBodyProps) {
         </div>
       </main>
 
+      <TournamentDetailDrawer
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        tournament={selectedTourney ?? undefined}
+        onRegister={() => {
+          setDetailOpen(false);
+          setRegisterOpen(true);
+        }}
+      />
       <CaptainRegistrationModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
     </div>
   );

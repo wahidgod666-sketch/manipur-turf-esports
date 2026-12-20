@@ -5,8 +5,9 @@ import { Target, Users, Upload, Copy, Share2 } from "lucide-react";
 import { Nav } from "@/components/nav";
 import { arenaColor, formatINR } from "@/lib/mock";
 import { CaptainRegistrationModal } from "@/components/captain-registration-modal";
+import { TournamentDetailDrawer } from "@/components/tournament-detail-drawer";
 import { useToast } from "@/components/toast";
-import { uploadToStorage } from "@/lib/db";
+import { uploadToStorage } from "@/lib/storage";
 
 interface BgmiBodyProps {
   tournaments: Array<{
@@ -31,6 +32,10 @@ interface BgmiBodyProps {
 export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
   const { success, info: showInfo, error: showError } = useToast();
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [selectedTourney, setSelectedTourney] = useState<
+    BgmiBodyProps["tournaments"][number] | null
+  >(null);
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [verifying, setVerifying] = useState(false);
 
@@ -96,7 +101,7 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
   return (
     <div className="min-h-screen flex flex-col">
       <Nav />
-      <main className="flex-1">
+      <main className="flex-1 pt-16 pb-24 md:pb-0">
         <div className="px-4 pt-6 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2 mb-6">
             <div className={`w-8 h-8 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-400`}>
@@ -117,7 +122,10 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
                   key={t.id}
                   t={t}
                   onRegister={() => setRegisterOpen(true)}
-                  onViewDetails={() => showInfo("Tournament details coming soon")}
+                  onViewDetails={() => {
+                    setSelectedTourney(t);
+                    setDetailOpen(true);
+                  }}
                 />
               ))}
               {tournaments.length === 0 && (
@@ -264,6 +272,15 @@ export default function BgmiBody({ tournaments, teams }: BgmiBodyProps) {
         </div>
       </main>
 
+      <TournamentDetailDrawer
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        tournament={selectedTourney ?? undefined}
+        onRegister={() => {
+          setDetailOpen(false);
+          setRegisterOpen(true);
+        }}
+      />
       <CaptainRegistrationModal open={registerOpen} onClose={() => setRegisterOpen(false)} />
     </div>
   );

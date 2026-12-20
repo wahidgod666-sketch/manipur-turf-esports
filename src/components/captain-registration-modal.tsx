@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { X, Mail, Lock, User, Phone, MapPin, Gamepad2, Target, Football, ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { X, Mail, Lock, User, Phone, MapPin, Gamepad2, Target, Football, ArrowLeft, Plus, Trash2, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { useToast } from "@/components/toast";
-import { createTeam, createTeamMember, withTimeout } from "@/lib/db";
+import { createTeam, createTeamMember } from "@/lib/db";
+import { withTimeout } from "@/lib/helpers";
+import { uploadToStorage } from "@/lib/storage";
 
 type Role = "player" | "captain" | "organizer";
 type Sport = "mlbb" | "bgmi" | "football";
@@ -88,6 +90,9 @@ export function CaptainRegistrationModal({
   // Step 3: Roster (Captain only)
   const [members, setMembers] = useState<MemberForm[]>([]);
 
+  // Step 4: Payment proof (optional — upload never blocks registration)
+  const [paymentProof, setPaymentProof] = useState<File | null>(null);
+
   const maxMain = sport === "mlbb" ? 5 : sport === "bgmi" ? 4 : 7;
   const minMain = sport === "mlbb" ? 5 : sport === "bgmi" ? 4 : 5;
   const mainCount = members.filter((m) => !m.isSubstitute).length;
@@ -102,6 +107,21 @@ export function CaptainRegistrationModal({
     const loadingId = showLoading("Creating account…");
 
     try {
+      // Step 0: Optionally upload the UPI payment screenshot.
+      // Failure here is graceful — it never blocks registration.
+      let paymentProofUrl: string | null = null;
+      if (paymentProof) {
+        const upload = await withTimeout(
+          uploadToStorage({ bucket: "upi-proofs", file: paymentProof }),
+          15000
+        );
+        if (upload.error) {
+          showError("Payment proof upload failed", upload.error);
+        } else if (upload.url) {
+          paymentProofUrl = upload.url;
+        }
+      }
+
       // Step A: Sign up via Supabase Auth (creates auth user + profile)
       await withTimeout(
         signUp({
@@ -127,6 +147,7 @@ export function CaptainRegistrationModal({
             town: basicInfo.town,
             captain_name: basicInfo.fullName,
             captain_phone: basicInfo.phone,
+            payment_proof_url: paymentProofUrl,
             roster: JSON.stringify({
               sport,
               members: members.map((m) => ({
@@ -173,6 +194,7 @@ export function CaptainRegistrationModal({
       dismiss(loadingId);
       success("Registered", "Your account and team are ready.");
       setSubmitting(false);
+      setPaymentProof(null);
       onClose();
     } catch (err: unknown) {
       dismiss(loadingId);
@@ -188,6 +210,7 @@ export function CaptainRegistrationModal({
     teamName,
     basicInfo,
     members,
+    paymentProof,
     signUp,
     showLoading,
     dismiss,
@@ -670,12 +693,12 @@ export function CaptainRegistrationModal({
             </div>
           )}
 
-          {/* ============ STEP 4: Review & Submit ============ */}
+          {/* ============ STEP 4: Payment Proof & Confirm ============ */}
           {step === 4 && (
             <div className="space-y-5">
-              <h3 className="text-sm font-bold text-white/90">4. Review & Register</h3>
+              <h3 className="text-sm font-bold text-white/90">4. Payment Proof & Confirm</h3>
               <p className="text-xs text-white/50">
-                Confirm your details before submitting.
+                Upload your UPI payment screenshot (optional) and confirm your registration.
               </p>
 
               <div className="rounded-xl border border-white/10 bg-white/5 p-4">
@@ -716,6 +739,36 @@ export function CaptainRegistrationModal({
                   </>
                 )}
               </div>
+
+              {role === "captain" && (
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-white/70">UPI payment screenshot (optional)</label>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-xs text-left text-white/70 hover:bg-white/10 transition disabled:opacity-60 flex items-center justify-center gap-2"
+                      onClick={() => (document.getElementById("upi-proof") as HTMLInputElement).click()}
+                    >
+                      <Upload size={14} />
+                      {paymentProof ? `Screenshot: ${paymentProof.name}` : "Upload screenshot"}
+                    </button>
+                    <input
+                      id="upi-proof"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={disabled}
+                      onChange={(e) => setPaymentProof(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                  {paymentProof && (
+                    <p className="text-xs text-emerald-400">
+                      Screenshot will be uploaded with your registration.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="pt-4 flex justify-end gap-3">
                 <button

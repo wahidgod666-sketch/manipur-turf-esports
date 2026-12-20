@@ -1,7 +1,15 @@
-import { getTournaments } from "@/lib/db";
+import { getTournaments, getTeams } from "@/lib/db";
 import Home from "@/components/home";
 
-export default async function HomePage() {
-  const tournaments = await getTournaments();
-  return <Home tournaments={tournaments} />;
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: { town?: string } | Promise<{ town?: string }>;
+}) {
+  const params = await Promise.resolve(searchParams);
+  const [tournaments, teams] = await Promise.all([
+    getTournaments(),
+    getTeams(),
+  ]);
+  return <Home tournaments={tournaments} teams={teams} town={params.town} />;
 }

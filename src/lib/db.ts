@@ -1,6 +1,7 @@
 "use server";
 
-import { createServerClient, createBrowserClient } from "@/lib/supabase";
+import { createServerClient } from "@/lib/supabase";
+import { withTimeout } from "@/lib/helpers";
 import {
   MOCK_TOURNAMENTS,
   MOCK_TEAMS,
@@ -8,6 +9,7 @@ import {
   MOCK_TURFS,
   MOCK_SCRIM_POSTS,
   MOCK_SPONSORS,
+  MOCK_TEAM_MEMBERS,
   Tournament,
   Team,
   Match,
@@ -101,6 +103,37 @@ export async function getTeams(tournamentId?: string): Promise<Team[]> {
       : MOCK_TEAMS;
   }
   return data.map((t: DbTeam) => mapTeam(t));
+}
+
+export async function getTeamMembers(teamId: string): Promise<Array<{
+  id: string;
+  team_id: string;
+  sport: string;
+  ign: string;
+  game_id: string | null;
+  server: string | null;
+  character_id: string | null;
+  phone: string | null;
+  position: string | null;
+  is_substitute: boolean;
+  order_index: number;
+  created_at: string;
+}>> {
+  const supabase = createServerClient();
+  if (!supabase) {
+    return MOCK_TEAM_MEMBERS.filter((m) => m.team_id === teamId);
+  }
+
+  const { data, error } = await supabase
+    .from("team_members")
+    .select("*")
+    .eq("team_id", teamId)
+    .order("order_index", { ascending: true });
+
+  if (error || !data) {
+    return MOCK_TEAM_MEMBERS.filter((m) => m.team_id === teamId);
+  }
+  return data;
 }
 
 /* ------------------------------------------------------------------ */
@@ -393,22 +426,6 @@ export async function registerCaptainForTournament(input: {
 }
 
 /* ------------------------------------------------------------------ */
-/* Timeout helper                                                     */
-/* ------------------------------------------------------------------ */
-
-/**
- * Race a promise against an explicit timeout so no request can hang
- * the UI forever. Rejects with a TimeoutError after `ms` milliseconds.
- */
-export async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Request timed out")), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
-/* ------------------------------------------------------------------ */
 /* Team Members                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -457,35 +474,6 @@ export async function createTeamMember(input: TeamMemberInput): Promise<ActionRe
   }
 
   return await okResult(data);
-}
-
-/**
- * Upload a file to Supabase Storage and return the public URL.
- * Browser-only (uses createBrowserClient). Returns null on failure without throwing.
- */
-export async function uploadToStorage(input: {
-  bucket: string;
-  file: File;
-  path?: string;
-}): Promise<{ url: string | null; error: string | null }> {
-  const supabase = createBrowserClient();
-  if (!supabase) {
-    return { url: null, error: "Supabase not configured for file upload" };
-  }
-
-  const fileName = input.path ?? `${Date.now()}-${input.file.name.replace(/\s+/g, "_")}`;
-
-  const { error } = await supabase.storage.from(input.bucket).upload(fileName, input.file, {
-    cacheControl: "3600",
-    upsert: false,
-  });
-
-  if (error) {
-    return { url: null, error: error.message ?? "Upload failed" };
-  }
-
-  const { data } = supabase.storage.from(input.bucket).getPublicUrl(fileName);
-  return { url: data.publicUrl, error: null };
 }
 
 /* ------------------------------------------------------------------ */
